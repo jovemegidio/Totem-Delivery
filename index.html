@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LaVita Pizzaria — Totem</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet" />
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #E8E4DF; }
+  #root { width: 100%; height: 100%; }
+
+  @keyframes fadeUp   { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes fadeIn   { from { opacity:0; } to { opacity:1; } }
+  @keyframes scaleIn  { from { opacity:0; transform:scale(0.94); } to { opacity:1; transform:scale(1); } }
+  @keyframes spin     { to { transform:rotate(360deg); } }
+  @keyframes pulse    { 0%,100%{opacity:1;} 50%{opacity:0.45;} }
+  @keyframes checkPop { 0%{transform:scale(0);} 70%{transform:scale(1.2);} 100%{transform:scale(1);} }
+
+  .screen { width:100%; height:100%; position:absolute; inset:0; }
+  .anim-up   { animation: fadeUp  0.38s cubic-bezier(.22,.68,0,1.2) both; }
+  .anim-in   { animation: fadeIn  0.3s ease both; }
+  .anim-sc   { animation: scaleIn 0.32s cubic-bezier(.22,.68,0,1.2) both; }
+
+  ::-webkit-scrollbar { width:3px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:rgba(0,0,0,0.12); border-radius:2px; }
+
+  button { cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// ── TWEAK DEFAULTS ─────────────────────────────────────────────────────────────
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "accent": "#C94B2C",
+  "accentLight": "#FDF1EE",
+  "bgPage": "#FAF8F5",
+  "bgCard": "#FFFFFF",
+  "bgMuted": "#F3F0EC",
+  "textPrimary": "#1A1612",
+  "textSecondary": "#7A7269",
+  "brandName": "LaVita"
+}/*EDITMODE-END*/;
+
+// ── SVG ICONS ──────────────────────────────────────────────────────────────────
+const Icon = ({ name, size=20, color="currentColor", strokeWidth=1.6 }) => {
+  const s = { display:"block", flexShrink:0 };
+  const p = { fill:"none", stroke:color, strokeWidth, strokeLinecap:"round", strokeLinejoin:"round" };
+  const icons = {
+    pizza:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M12 2l2.5 10.5L22 12"/><path d="M12 2L9.5 12.5 2 12"/><circle cx="10" cy="9" r="1.2" fill={color} stroke="none"/><circle cx="14.5" cy="14" r="1.2" fill={color} stroke="none"/></svg>,
+    combo:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M8 6V4"/><path d="M16 6V4"/></svg>,
+    calzone:    <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M4 12c0-4.42 3.58-8 8-8 4.42 0 8 3.58 8 8"/><path d="M4 12c0 4.42 7.16 8 8 8 .9 0 1.78-.1 2.6-.3"/><path d="M4 12h16"/></svg>,
+    borda:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>,
+    drink:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M8 2h8l1 6H7L8 2z"/><path d="M7 8l1 12a1 1 0 001 1h6a1 1 0 001-1l1-12"/><path d="M10 12h4"/></svg>,
+    dessert:    <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M12 3c-1.66 0-3 1.34-3 3 0 1.1.6 2.06 1.5 2.58V10h3V8.58C14.4 8.06 15 7.1 15 6c0-1.66-1.34-3-3-3z"/><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M9 15h6"/></svg>,
+    chair:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M5 6v6"/><path d="M19 6v6"/><path d="M5 12h14"/><path d="M7 12v6"/><path d="M17 12v6"/><path d="M7 16h10"/></svg>,
+    bag:        <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 01-8 0"/></svg>,
+    moto:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M5.5 17.5L10 8h5l3 6h-7.5"/><path d="M10 8l2-4h4"/></svg>,
+    back:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>,
+    plus:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M12 5v14"/><path d="M5 12h14"/></svg>,
+    minus:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M5 12h14"/></svg>,
+    cart:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 01-8 0"/></svg>,
+    check:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M20 6L9 17l-5-5"/></svg>,
+    pix:        <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M8.5 3.5l3.5 3.5 3.5-3.5"/><path d="M15.5 8.5l3.5 3.5-3.5 3.5"/><path d="M15.5 15.5l-3.5 3.5-3.5-3.5"/><path d="M8.5 15.5L5 12l3.5-3.5"/></svg>,
+    card:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>,
+    cash:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/></svg>,
+    check_c:    <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>,
+    trash:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M3 6h18"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/></svg>,
+    star:       <svg style={s} width={size} height={size} viewBox="0 0 24 24"><path fill={color} d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>,
+    fire:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M12 22c5.52 0 8-3.58 8-7 0-2-1-4-3-5 .5 2-1 4-2.5 4.5C15 12 14 9 12 7c0 0 .5 3-2 5-1.5 1-2 2.5-2 3.5 0 1.5.5 2.5 1 3.5C8.5 20.5 7 20 7 20c0 1 1 2 5 2z"/></svg>,
+    note:       <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>,
+    arrow_r:    <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>,
+    close:      <svg style={s} width={size} height={size} viewBox="0 0 24 24" {...p}><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>,
+  };
+  return icons[name] || <svg style={s} width={size} height={size} viewBox="0 0 24 24"/>;
+};
+
+// ── DATA ───────────────────────────────────────────────────────────────────────
+const CATS = [
+  { id:"combos",     icon:"combo",   label:"Combos",      desc:"Pizza + bebida + sobremesa" },
+  { id:"pizzas",     icon:"pizza",   label:"Pizzas",      desc:"Tradicionais e especiais" },
+  { id:"calzones",   icon:"calzone", label:"Calzones",    desc:"Assados na hora" },
+  { id:"bordas",     icon:"borda",   label:"Bordas",      desc:"Recheadas" },
+  { id:"bebidas",    icon:"drink",   label:"Bebidas",     desc:"Geladas" },
+  { id:"sobremesas", icon:"dessert", label:"Sobremesas",  desc:"Irresistíveis" },
+];
+
+const PRODUCTS = {
+  combos: [
+    { id:"c1", nome:"Combo Família",  preco:89.90, desc:"Pizza grande + 2 refrigerantes + sobremesa",   tag:"popular", ingr:["Mozzarella","Tomate","Manjericão"], sizes:["Grande"] },
+    { id:"c2", nome:"Combo Casal",    preco:59.90, desc:"Pizza média + 2 refrigerantes + Tiramisu",     tag:"promo",   ingr:["Mozzarella","Presunto","Azeitona"], sizes:["Média"] },
+    { id:"c3", nome:"Combo Solo",     preco:34.90, desc:"Pizza individual + refrigerante 350ml",        tag:null,      ingr:["Mozzarella","Calabresa"],           sizes:["Individual"] },
+  ],
+  pizzas: [
+    { id:"p1", nome:"Margherita",        preco:42.90, desc:"Molho de tomate, mozzarella fresca, manjericão, azeite", tag:"popular", ingr:["Molho tomate","Mozzarella","Manjericão","Azeite"],    sizes:["Individual","Média","Grande","Família"] },
+    { id:"p2", nome:"Calabresa",         preco:44.90, desc:"Calabresa fatiada, mozzarella, cebola roxa, orégano",   tag:null,      ingr:["Calabresa","Mozzarella","Cebola roxa","Orégano"],     sizes:["Individual","Média","Grande","Família"] },
+    { id:"p3", nome:"Quatro Queijos",    preco:49.90, desc:"Mozzarella, parmesão, gorgonzola, catupiry",            tag:"destaque",ingr:["Mozzarella","Parmesão","Gorgonzola","Catupiry"],      sizes:["Média","Grande","Família"] },
+    { id:"p4", nome:"Portuguesa",        preco:46.90, desc:"Presunto, ovos, cebola, azeitona, mozzarella",          tag:null,      ingr:["Presunto","Ovos","Cebola","Azeitona"],                 sizes:["Individual","Média","Grande","Família"] },
+    { id:"p5", nome:"Frango Catupiry",   preco:47.90, desc:"Frango desfiado, catupiry cremoso, milho verde",        tag:"popular", ingr:["Frango","Catupiry","Milho","Mozzarella"],              sizes:["Individual","Média","Grande","Família"] },
+    { id:"p6", nome:"Napolitana",        preco:45.90, desc:"Tomate, mozzarella, parmesão, alho, orégano",           tag:null,      ingr:["Tomate","Mozzarella","Parmesão","Alho"],               sizes:["Individual","Média","Grande","Família"] },
+  ],
+  calzones: [
+    { id:"cz1", nome:"Calzone Frango",        preco:38.90, desc:"Frango, mozzarella, catupiry, tomate", tag:null,   ingr:["Frango","Mozzarella","Catupiry"], sizes:["Único"] },
+    { id:"cz2", nome:"Calzone Quatro Queijos",preco:41.90, desc:"Mistura de quatro queijos gratinados", tag:"chef", ingr:["Mozzarella","Parmesão","Gorgonzola","Catupiry"], sizes:["Único"] },
+  ],
+  bordas: [
+    { id:"b1", nome:"Borda Catupiry",   preco:8.90, desc:"Recheada com catupiry cremoso",      tag:null, ingr:[], sizes:null },
+    { id:"b2", nome:"Borda Mozzarella", preco:7.90, desc:"Recheada com mozzarella derretida",  tag:null, ingr:[], sizes:null },
+    { id:"b3", nome:"Borda Cheddar",    preco:8.90, desc:"Recheada com cheddar cremoso",       tag:null, ingr:[], sizes:null },
+  ],
+  bebidas: [
+    { id:"bv1", nome:"Coca-Cola",          preco:6.90, desc:"Lata gelada", tag:null,      ingr:[], sizes:["350ml","600ml","2L"] },
+    { id:"bv2", nome:"Guaraná Antarctica", preco:6.90, desc:"Lata gelada", tag:null,      ingr:[], sizes:["350ml","600ml","2L"] },
+    { id:"bv3", nome:"Água Mineral",       preco:4.50, desc:"Com ou sem gás", tag:null,   ingr:[], sizes:["500ml","1L"] },
+    { id:"bv4", nome:"Suco de Laranja",    preco:9.90, desc:"Natural, 400ml", tag:"natural", ingr:[], sizes:["400ml"] },
+  ],
+  sobremesas: [
+    { id:"s1", nome:"Tiramisu",          preco:16.90, desc:"Receita italiana com mascarpone",      tag:"popular", ingr:[], sizes:null },
+    { id:"s2", nome:"Petit Gateau",      preco:18.90, desc:"Bolinho quente com sorvete baunilha",  tag:null,      ingr:[], sizes:null },
+    { id:"s3", nome:"Gelato de Pistache",preco:14.90, desc:"2 bolas de gelato artesanal",          tag:"artesanal",ingr:[], sizes:null },
+  ],
+};
+
+const ADICIONAIS = [
+  { id:"a1", nome:"Catupiry extra",    preco:4.00 },
+  { id:"a2", nome:"Parmesão ralado",   preco:3.00 },
+  { id:"a3", nome:"Azeite trufado",    preco:5.00 },
+  { id:"a4", nome:"Orégano especial",  preco:2.00 },
+  { id:"a5", nome:"Pimenta calabresa", preco:2.00 },
+  { id:"a6", nome:"Bacon crocante",    preco:5.00 },
+];
+
+const SIZE_PRICE = { Individual:0, Único:0, Média:7, Grande:14, Família:21, "350ml":0,"600ml":3,"2L":8,"500ml":0,"1L":5,"400ml":0 };
+
+const TAG_META = {
+  popular:  { label:"Mais pedido", icon:"fire",  color:"#C94B2C" },
+  promo:    { label:"Promoção",    icon:"star",  color:"#D97706" },
+  destaque: { label:"Destaque",    icon:"star",  color:"#7C3AED" },
+  chef:     { label:"Chef",        icon:"star",  color:"#059669" },
+  natural:  { label:"Natural",     icon:"check", color:"#059669" },
+  artesanal:{ label:"Artesanal",   icon:"star",  color:"#7C3AED" },
+};
+
+const fmt  = v => `R$\u00a0${Number(v).toFixed(2).replace(".",",")}`;
+const sum  = a => a.reduce((s,x)=>s+x,0);
+
+// ── PRODUCT IMAGE PLACEHOLDER ─────────────────────────────────────────────────
+function ImgPlaceholder({ size=96, accent="#C94B2C", label="" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 96 96" fill="none" style={{display:"block",flexShrink:0}}>
+      <rect width="96" height="96" rx="16" fill={accent} fillOpacity="0.07"/>
+      <circle cx="48" cy="44" r="26" fill={accent} fillOpacity="0.08" stroke={accent} strokeOpacity="0.18" strokeWidth="1.2"/>
+      {[0,45,90,135,180,225,270,315].map((a,i)=>{
+        const r=a*Math.PI/180, x2=48+28*Math.cos(r), y2=44+28*Math.sin(r);
+        return <line key={i} x1="48" y1="44" x2={x2} y2={y2} stroke={accent} strokeOpacity="0.15" strokeWidth="1"/>;
+      })}
+      <circle cx="48" cy="44" r="5" fill={accent} fillOpacity="0.25"/>
+      <text x="48" y="84" fill={accent} fillOpacity="0.4" fontSize="8.5" textAnchor="middle" fontFamily="DM Sans, sans-serif">{label||"foto do produto"}</text>
+    </svg>
+  );
+}
+
+// ── TAG CHIP ──────────────────────────────────────────────────────────────────
+function TagChip({ tag, t }) {
+  if (!tag) return null;
+  const m = TAG_META[tag];
+  if (!m) return null;
+  return (
+    <span style={{ display:"inline-flex", alignItems:"center", gap:4, fontSize:10, fontWeight:600,
+      letterSpacing:"0.03em", padding:"3px 8px", borderRadius:20, whiteSpace:"nowrap",
+      background:`${m.color}15`, color:m.color, fontFamily:"DM Sans, sans-serif" }}>
+      <Icon name={m.icon} size={10} color={m.color} strokeWidth={2.5}/>
+      {m.label.toUpperCase()}
+    </span>
+  );
+}
+
+// ── STEP PROGRESS ─────────────────────────────────────────────────────────────
+const STEP_IDX = { order:0, menu:1, customize:2, cart:3, payment:4, done:5 };
+function Steps({ screen, accent }) {
+  const cur = STEP_IDX[screen] ?? 0;
+  return (
+    <div style={{ display:"flex", gap:5, padding:"0 24px" }}>
+      {Array.from({length:6}).map((_,i)=>(
+        <div key={i} style={{ flex:1, height:2.5, borderRadius:2,
+          background: i<=cur ? accent : "rgba(0,0,0,0.08)", transition:"background 0.4s" }}/>
+      ))}
+    </div>
+  );
+}
+
+// ── BACK BUTTON ───────────────────────────────────────────────────────────────
+function BackBtn({ onClick, t }) {
+  return (
+    <button onClick={onClick} style={{ all:"unset", cursor:"pointer",
+      width:40, height:40, borderRadius:12, background:t.bgMuted,
+      display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0,
+      transition:"background 0.15s" }}
+      onMouseEnter={e=>e.currentTarget.style.background="#E8E4DF"}
+      onMouseLeave={e=>e.currentTarget.style.background=t.bgMuted}>
+      <Icon name="back" size={20} color={t.textPrimary}/>
+    </button>
+  );
+}
+
+// ── SCREEN: SPLASH ────────────────────────────────────────────────────────────
+function SplashScreen({ onStart, t }) {
+  return (
+    <div className="screen" onClick={onStart} style={{
+      background: t.bgPage,
+      display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center",
+      cursor:"pointer", userSelect:"none", gap:0, position:"relative", overflow:"hidden",
+    }}>
+      {/* top warm stripe */}
+      <div style={{ position:"absolute", top:0, left:0, right:0, height:360,
+        background:`linear-gradient(180deg, ${t.accent}10 0%, transparent 100%)`,
+        pointerEvents:"none" }}/>
+
+      <div className="anim-sc" style={{ textAlign:"center", padding:"0 40px" }}>
+        {/* Logo mark */}
+        <div style={{ width:88, height:88, borderRadius:24, margin:"0 auto 28px",
+          background:t.accent, display:"flex", alignItems:"center", justifyContent:"center",
+          boxShadow:`0 12px 40px ${t.accent}35` }}>
+          <Icon name="pizza" size={44} color="#fff" strokeWidth={1.4}/>
+        </div>
+
+        <div style={{ fontFamily:"Syne, sans-serif", fontWeight:800, fontSize:48, color:t.textPrimary,
+          letterSpacing:"-0.03em", lineHeight:1 }}>{t.brandName}</div>
+        <div style={{ fontFamily:"DM Sans, sans-serif", fontWeight:400, fontSize:14,
+          color:t.textSecondary, letterSpacing:"0.22em", marginTop:10, textTransform:"uppercase" }}>
+          Pizzaria Artesanal
+        </div>
+
+        <div style={{ marginTop:56, display:"flex", flexDirection:"column", alignItems:"center", gap:12 }}>
+          <div style={{ padding:"17px 56px", borderRadius:50, fontSize:16, fontWeight:600,
+            fontFamily:"DM Sans, sans-serif", color:"#fff", background:t.accent,
+            boxShadow:`0 6px 24px ${t.accent}40`, letterSpacing:"0.01em" }}>
+            Toque para Começar
+          </div>
+          <div style={{ fontSize:12, color:t.textSecondary, animation:"pulse 2.2s ease infinite",
+            fontFamily:"DM Sans, sans-serif", display:"flex", alignItems:"center", gap:6 }}>
+            <div style={{ width:7, height:7, borderRadius:"50%", background:"#22C55E" }}/>
+            Totem disponível
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── SCREEN: ORDER TYPE ────────────────────────────────────────────────────────
+function OrderTypeScreen({ onSelect, t }) {
+  const types = [
+    { id:"here",     icon:"chair", label:"Comer Aqui",  desc:"Mesa no restaurante" },
+    { id:"takeout",  icon:"bag",   label:"Para Viagem", desc:"Embalagem para levar" },
+    { id:"delivery", icon:"moto",  label:"Delivery",    desc:"Entrega no endereço" },
+  ];
+  return (
+    <div className="screen" style={{ background:t.bgPage, display:"flex", flexDirection:"column" }}>
+      <div style={{ padding:"40px 24px 24px" }}>
+        <div style={{ fontFamily:"Syne, sans-serif", fontWeight:800, fontSize:30,
+          color:t.textPrimary, lineHeight:1.15, letterSpacing:"-0.02em" }}>
+          Como prefere<br/>seu pedido?
+        </div>
+        <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:14, color:t.textSecondary, marginTop:8 }}>
+          Escolha uma opção para continuar
+        </div>
+      </div>
+
+      <div style={{ flex:1, display:"flex", flexDirection:"column", gap:14, padding:"0 24px 40px", justifyContent:"center" }}>
+        {types.map((tp, i) => (
+          <button key={tp.id} onClick={()=>onSelect(tp.id)} style={{ all:"unset", cursor:"pointer",
+            padding:"22px 24px", borderRadius:18, background:t.bgCard,
+            border:"1.5px solid #EEEBE6",
+            display:"flex", alignItems:"center", gap:18,
+            animation:`fadeUp 0.38s ${i*0.08}s cubic-bezier(.22,.68,0,1.2) both`,
+            transition:"all 0.18s", boxShadow:"0 1px 4px rgba(0,0,0,0.04)",
+          }}
+          onMouseEnter={e=>{e.currentTarget.style.borderColor=t.accent;e.currentTarget.style.background=t.accentLight;}}
+          onMouseLeave={e=>{e.currentTarget.style.borderColor="#EEEBE6";e.currentTarget.style.background=t.bgCard;}}>
+            <div style={{ width:56, height:56, borderRadius:14, background:t.accentLight,
+              display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+              <Icon name={tp.icon} size={26} color={t.accent}/>
+            </div>
+            <div style={{ flex:1 }}>
+              <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:18,
+                color:t.textPrimary }}>{tp.label}</div>
+              <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:13,
+                color:t.textSecondary, marginTop:3 }}>{tp.desc}</div>
+            </div>
+            <Icon name="arrow_r" size={18} color={t.textSecondary}/>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── SCREEN: MENU ──────────────────────────────────────────────────────────────
+function MenuScreen({ orderType, cart, onAdd, onGoCart, onBack, t }) {
+  const [cat, setCat] = useState("pizzas");
+  const products = PRODUCTS[cat] || [];
+  const cartQty = sum(cart.map(i=>i.qty));
+  const cartTotal = sum(cart.map(i=>i.total));
+  const catRef = useRef(null);
+
+  return (
+    <div className="screen" style={{ background:t.bgPage, display:"flex", flexDirection:"column" }}>
+      {/* topbar */}
+      <div style={{ padding:"20px 24px 12px", display:"flex", alignItems:"center", gap:12, flexShrink:0 }}>
+        <BackBtn onClick={onBack} t={t}/>
+        <div style={{ flex:1 }}>
+          <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:20, color:t.textPrimary }}>Cardápio</div>
+          <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:12, color:t.textSecondary }}>
+            {{here:"Comer aqui",takeout:"Para viagem",delivery:"Delivery"}[orderType]}
+          </div>
+        </div>
+        {cartQty > 0 && (
+          <button onClick={onGoCart} style={{ all:"unset", cursor:"pointer",
+            display:"flex", alignItems:"center", gap:8, padding:"10px 16px", borderRadius:40,
+            background:t.accent, boxShadow:`0 4px 16px ${t.accent}35`,
+            animation:"scaleIn 0.3s cubic-bezier(.22,.68,0,1.2)" }}>
+            <div style={{ width:20, height:20, borderRadius:"50%", background:"rgba(255,255,255,0.25)",
+              display:"flex", alignItems:"center", justifyContent:"center",
+              fontFamily:"DM Sans, sans-serif", fontWeight:700, fontSize:11, color:"#fff" }}>{cartQty}</div>
+            <span style={{ fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:13, color:"#fff" }}>{fmt(cartTotal)}</span>
+          </button>
+        )}
+      </div>
+
+      <div style={{ flexShrink:0, paddingBottom:10 }}><Steps screen="menu" accent={t.accent}/></div>
+
+      {/* category tabs */}
+      <div ref={catRef} style={{ display:"flex", gap:8, padding:"0 24px 12px",
+        overflowX:"auto", scrollbarWidth:"none", flexShrink:0 }}>
+        {CATS.map(c => {
+          const active = cat===c.id;
+          return (
+            <button key={c.id} onClick={()=>setCat(c.id)} style={{ all:"unset", cursor:"pointer",
+              display:"flex", alignItems:"center", gap:7, padding:"8px 14px", borderRadius:30, flexShrink:0,
+              background: active ? t.accent : t.bgCard,
+              border: active ? "none" : "1.5px solid #EEEBE6",
+              color: active ? "#fff" : t.textSecondary,
+              fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:13,
+              transition:"all 0.18s",
+            }}>
+              <Icon name={c.icon} size={15} color={active?"#fff":t.textSecondary}/>
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* products */}
+      <div style={{ flex:1, overflowY:"auto", padding:"0 24px 24px", display:"flex",
+        flexDirection:"column", gap:12 }}>
+        {products.map((prod, i) => (
+          <ProductCard key={prod.id} prod={prod} onAdd={()=>onAdd(prod)} t={t} delay={i*0.045}/>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ProductCard({ prod, onAdd, t, delay=0 }) {
+  return (
+    <div style={{ display:"flex", background:t.bgCard, borderRadius:16,
+      border:"1.5px solid #EEEBE6", overflow:"hidden",
+      boxShadow:"0 1px 4px rgba(0,0,0,0.04)",
+      animation:`fadeUp 0.38s ${delay}s cubic-bezier(.22,.68,0,1.2) both`,
+      transition:"border-color 0.18s",
+    }}
+    onMouseEnter={e=>e.currentTarget.style.borderColor=`${t.accent}50`}
+    onMouseLeave={e=>e.currentTarget.style.borderColor="#EEEBE6"}>
+      <div style={{ width:100, background:t.accentLight,
+        display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+        <ImgPlaceholder size={76} accent={t.accent} label={prod.nome}/>
+      </div>
+      <div style={{ flex:1, padding:"14px 14px 14px 16px", display:"flex",
+        flexDirection:"column", justifyContent:"space-between", minWidth:0 }}>
+        <div>
+          <div style={{ display:"flex", alignItems:"flex-start", gap:8, marginBottom:3 }}>
+            <span style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:15,
+              color:t.textPrimary, flex:1, lineHeight:1.3 }}>{prod.nome}</span>
+            <TagChip tag={prod.tag} t={t}/>
+          </div>
+          <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:12.5, color:t.textSecondary,
+            lineHeight:1.55 }}>{prod.desc}</div>
+        </div>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginTop:10 }}>
+          <span style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:18, color:t.textPrimary }}>
+            {fmt(prod.preco)}
+          </span>
+          <button onClick={onAdd} style={{ all:"unset", cursor:"pointer",
+            width:34, height:34, borderRadius:10, background:t.accent,
+            display:"flex", alignItems:"center", justifyContent:"center",
+            boxShadow:`0 4px 12px ${t.accent}30`, transition:"transform 0.1s" }}
+            onMouseDown={e=>e.currentTarget.style.transform="scale(0.88)"}
+            onMouseUp={e=>e.currentTarget.style.transform="scale(1)"}>
+            <Icon name="plus" size={18} color="#fff" strokeWidth={2.2}/>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── SCREEN: CUSTOMIZE ────────────────────────────────────────────────────────
+function CustomizeScreen({ item, onConfirm, onBack, t }) {
+  const hasSizes = item.sizes && item.sizes.length > 1;
+  const [size, setSize]   = useState(item.sizes?.[0] ?? null);
+  const [adds, setAdds]   = useState([]);
+  const [obs, setObs]     = useState("");
+  const [qty, setQty]     = useState(1);
+
+  const addExtra = sum(adds.map(id => ADICIONAIS.find(a=>a.id===id)?.preco||0));
+  const sizeExtra = SIZE_PRICE[size] || 0;
+  const unitPrice = item.preco + addExtra + sizeExtra;
+  const total = unitPrice * qty;
+
+  const toggleAdd = id => setAdds(p => p.includes(id)?p.filter(x=>x!==id):[...p,id]);
+
+  return (
+    <div className="screen" style={{ background:t.bgPage, display:"flex", flexDirection:"column" }}>
+      <div style={{ padding:"20px 24px 12px", display:"flex", alignItems:"center", gap:12, flexShrink:0 }}>
+        <BackBtn onClick={onBack} t={t}/>
+        <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:18, color:t.textPrimary, flex:1 }}>
+          Personalizar pedido
+        </div>
+      </div>
+      <div style={{ flexShrink:0, paddingBottom:10 }}><Steps screen="customize" accent={t.accent}/></div>
+
+      <div style={{ flex:1, overflowY:"auto", padding:"0 24px 110px" }}>
+        {/* Hero */}
+        <div className="anim-sc" style={{ background:t.bgCard, borderRadius:18, padding:"20px",
+          border:"1.5px solid #EEEBE6", display:"flex", gap:18, alignItems:"flex-start",
+          marginBottom:20, boxShadow:"0 1px 4px rgba(0,0,0,0.04)" }}>
+          <ImgPlaceholder size={80} accent={t.accent} label={item.nome}/>
+          <div style={{ flex:1, minWidth:0 }}>
+            <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:18,
+              color:t.textPrimary, lineHeight:1.3, marginBottom:6 }}>{item.nome}</div>
+            <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:13, color:t.textSecondary,
+              lineHeight:1.55 }}>{item.desc}</div>
+            {item.ingr?.length > 0 && (
+              <div style={{ display:"flex", flexWrap:"wrap", gap:5, marginTop:10 }}>
+                {item.ingr.map(ing=>(
+                  <span key={ing} style={{ fontSize:11, padding:"3px 9px", borderRadius:20,
+                    background:t.bgMuted, color:t.textSecondary, fontFamily:"DM Sans, sans-serif" }}>{ing}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Tamanhos */}
+        {hasSizes && (
+          <CSection title="Tamanho" accent={t.accent}>
+            <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+              {item.sizes.map(s=>(
+                <button key={s} onClick={()=>setSize(s)} style={{ all:"unset", cursor:"pointer",
+                  padding:"9px 18px", borderRadius:30,
+                  border:`1.5px solid ${size===s ? t.accent : "#EEEBE6"}`,
+                  background: size===s ? t.accentLight : t.bgCard,
+                  color: size===s ? t.accent : t.textSecondary,
+                  fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:13,
+                  transition:"all 0.15s",
+                }}>
+                  {s}{SIZE_PRICE[s]?` +${fmt(SIZE_PRICE[s])}`:""}</button>
+              ))}
+            </div>
+          </CSection>
+        )}
+
+        {/* Adicionais */}
+        <CSection title="Adicionais" accent={t.accent}>
+          <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+            {ADICIONAIS.map(ad=>{
+              const sel = adds.includes(ad.id);
+              return (
+                <button key={ad.id} onClick={()=>toggleAdd(ad.id)} style={{ all:"unset", cursor:"pointer",
+                  display:"flex", alignItems:"center", gap:12, padding:"12px 14px", borderRadius:12,
+                  background: sel ? t.accentLight : t.bgCard,
+                  border:`1.5px solid ${sel ? t.accent : "#EEEBE6"}`,
+                  transition:"all 0.15s",
+                }}>
+                  <div style={{ width:20, height:20, borderRadius:6, flexShrink:0,
+                    border:`2px solid ${sel ? t.accent : "#D5D0C8"}`,
+                    background: sel ? t.accent : "transparent",
+                    display:"flex", alignItems:"center", justifyContent:"center", transition:"all 0.15s" }}>
+                    {sel && <Icon name="check" size={12} color="#fff" strokeWidth={3}/>}
+                  </div>
+                  <span style={{ flex:1, fontFamily:"DM Sans, sans-serif", fontSize:14,
+                    color:t.textPrimary }}>{ad.nome}</span>
+                  <span style={{ fontFamily:"Syne, sans-serif", fontWeight:600, fontSize:13,
+                    color:t.accent }}>+{fmt(ad.preco)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </CSection>
+
+        {/* Obs */}
+        <CSection title="Observações" accent={t.accent} icon="note">
+          <textarea value={obs} onChange={e=>setObs(e.target.value)}
+            placeholder="Ex: sem cebola, borda fina, bem passado..."
+            style={{ width:"100%", minHeight:76, background:t.bgCard,
+              border:"1.5px solid #EEEBE6", borderRadius:12, padding:"12px 14px",
+              color:t.textPrimary, fontFamily:"DM Sans, sans-serif", fontSize:14,
+              resize:"none", outline:"none", transition:"border-color 0.15s" }}
+            onFocus={e=>e.target.style.borderColor=t.accent}
+            onBlur={e=>e.target.style.borderColor="#EEEBE6"}/>
+        </CSection>
+      </div>
+
+      {/* CTA */}
+      <div style={{ position:"absolute", bottom:0, left:0, right:0,
+        padding:"14px 24px 28px",
+        background:`linear-gradient(to top, ${t.bgPage} 65%, transparent)` }}>
+        <div style={{ display:"flex", gap:12, alignItems:"center" }}>
+          {/* qty */}
+          <div style={{ display:"flex", alignItems:"center", gap:10, background:t.bgCard,
+            border:"1.5px solid #EEEBE6", borderRadius:40, padding:"8px 14px", flexShrink:0 }}>
+            <button onClick={()=>setQty(q=>Math.max(1,q-1))} style={{ all:"unset", cursor:"pointer",
+              width:26, height:26, borderRadius:"50%", background:t.bgMuted,
+              display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <Icon name="minus" size={14} color={t.textPrimary} strokeWidth={2.2}/>
+            </button>
+            <span style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:17,
+              color:t.textPrimary, minWidth:18, textAlign:"center" }}>{qty}</span>
+            <button onClick={()=>setQty(q=>q+1)} style={{ all:"unset", cursor:"pointer",
+              width:26, height:26, borderRadius:"50%", background:t.accent,
+              display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <Icon name="plus" size={14} color="#fff" strokeWidth={2.2}/>
+            </button>
+          </div>
+          {/* add to cart */}
+          <button onClick={()=>onConfirm({...item, size, adds, obs, qty, total})}
+            style={{ all:"unset", cursor:"pointer", flex:1,
+              padding:"15px 20px", borderRadius:40, background:t.accent,
+              display:"flex", alignItems:"center", justifyContent:"space-between",
+              boxShadow:`0 6px 20px ${t.accent}40` }}>
+            <span style={{ fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:15, color:"#fff" }}>
+              Adicionar ao carrinho
+            </span>
+            <span style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:17, color:"#fff" }}>
+              {fmt(total)}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CSection({ title, accent, children }) {
+  return (
+    <div style={{ marginBottom:18 }}>
+      <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:14,
+        color:"rgba(26,22,18,0.55)", marginBottom:10,
+        display:"flex", alignItems:"center", gap:7, textTransform:"uppercase", letterSpacing:"0.07em" }}>
+        <div style={{ width:3, height:14, borderRadius:2, background:accent }}/>
+        {title}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// ── SCREEN: CART ──────────────────────────────────────────────────────────────
+function CartScreen({ cart, orderType, onUpdateQty, onCheckout, onBack, t }) {
+  const subtotal = sum(cart.map(i=>i.total));
+  const taxa = orderType==="delivery" ? 5.99 : 0;
+  const grand = subtotal + taxa;
+
+  if (cart.length === 0) return (
+    <div className="screen" style={{ background:t.bgPage, display:"flex", flexDirection:"column",
+      alignItems:"center", justifyContent:"center", gap:16 }}>
+      <div style={{ width:72, height:72, borderRadius:20, background:t.bgMuted,
+        display:"flex", alignItems:"center", justifyContent:"center" }}>
+        <Icon name="cart" size={32} color={t.textSecondary}/>
+      </div>
+      <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:20, color:t.textSecondary }}>
+        Carrinho vazio
+      </div>
+      <button onClick={onBack} style={{ all:"unset", cursor:"pointer", padding:"12px 28px",
+        borderRadius:40, background:t.accentLight, color:t.accent,
+        fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:15 }}>
+        Ver cardápio
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="screen" style={{ background:t.bgPage, display:"flex", flexDirection:"column" }}>
+      <div style={{ padding:"20px 24px 12px", display:"flex", alignItems:"center", gap:12, flexShrink:0 }}>
+        <BackBtn onClick={onBack} t={t}/>
+        <div style={{ flex:1 }}>
+          <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:20, color:t.textPrimary }}>Seu Pedido</div>
+          <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:12, color:t.textSecondary }}>
+            {cart.length} {cart.length===1?"item":"itens"}
+          </div>
+        </div>
+      </div>
+      <div style={{ flexShrink:0, paddingBottom:10 }}><Steps screen="cart" accent={t.accent}/></div>
+
+      <div style={{ flex:1, overflowY:"auto", padding:"0 24px 190px" }}>
+        {cart.map((item,i)=>(
+          <div key={item._cid} style={{ display:"flex", gap:12, alignItems:"flex-start",
+            padding:"16px 0", borderBottom:`1px solid ${t.bgMuted}`,
+            animation:`fadeUp 0.35s ${i*0.06}s cubic-bezier(.22,.68,0,1.2) both` }}>
+            <div style={{ width:54, height:54, borderRadius:12, background:t.accentLight,
+              display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+              <ImgPlaceholder size={42} accent={t.accent}/>
+            </div>
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:14,
+                color:t.textPrimary, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                {item.nome}
+              </div>
+              {item.size && <div style={{ fontSize:12, color:t.textSecondary, fontFamily:"DM Sans, sans-serif" }}>{item.size}</div>}
+              {item.adds?.length>0 && (
+                <div style={{ fontSize:11.5, color:t.textSecondary, fontFamily:"DM Sans, sans-serif", marginTop:2 }}>
+                  + {item.adds.map(id=>ADICIONAIS.find(a=>a.id===id)?.nome).join(", ")}
+                </div>
+              )}
+              {item.obs && <div style={{ fontSize:11.5, color:t.accent, fontFamily:"DM Sans, sans-serif",
+                fontStyle:"italic", marginTop:2 }}>"{item.obs}"</div>}
+            </div>
+            <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:8, flexShrink:0 }}>
+              <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:15,
+                color:t.textPrimary }}>{fmt(item.total)}</div>
+              <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+                <button onClick={()=>onUpdateQty(item._cid, item.qty-1)} style={{ all:"unset", cursor:"pointer",
+                  width:26, height:26, borderRadius:8, background:t.bgMuted,
+                  display:"flex", alignItems:"center", justifyContent:"center" }}>
+                  <Icon name={item.qty===1?"trash":"minus"} size={13} color={item.qty===1?"#EF4444":t.textSecondary} strokeWidth={2}/>
+                </button>
+                <span style={{ fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:14,
+                  color:t.textPrimary, minWidth:16, textAlign:"center" }}>{item.qty}</span>
+                <button onClick={()=>onUpdateQty(item._cid, item.qty+1)} style={{ all:"unset", cursor:"pointer",
+                  width:26, height:26, borderRadius:8, background:t.accentLight,
+                  display:"flex", alignItems:"center", justifyContent:"center" }}>
+                  <Icon name="plus" size={13} color={t.accent} strokeWidth={2}/>
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* summary + CTA */}
+      <div style={{ position:"absolute", bottom:0, left:0, right:0,
+        padding:"16px 24px 28px",
+        background:`linear-gradient(to top, ${t.bgPage} 75%, transparent)` }}>
+        <div style={{ background:t.bgCard, borderRadius:14, padding:"14px 18px",
+          border:"1.5px solid #EEEBE6", marginBottom:12 }}>
+          <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
+            <span style={{ fontFamily:"DM Sans, sans-serif", fontSize:13, color:t.textSecondary }}>Subtotal</span>
+            <span style={{ fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:13, color:t.textPrimary }}>{fmt(subtotal)}</span>
+          </div>
+          {taxa>0 && (
+            <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
+              <span style={{ fontFamily:"DM Sans, sans-serif", fontSize:13, color:t.textSecondary }}>Taxa de entrega</span>
+              <span style={{ fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:13, color:t.textPrimary }}>{fmt(taxa)}</span>
+            </div>
+          )}
+          <div style={{ height:1, background:t.bgMuted, margin:"8px 0" }}/>
+          <div style={{ display:"flex", justifyContent:"space-between" }}>
+            <span style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:16, color:t.textPrimary }}>Total</span>
+            <span style={{ fontFamily:"Syne, sans-serif", fontWeight:800, fontSize:20, color:t.accent }}>{fmt(grand)}</span>
+          </div>
+        </div>
+        <button onClick={onCheckout} style={{ all:"unset", cursor:"pointer", width:"100%",
+          padding:"16px", borderRadius:40, textAlign:"center", background:t.accent,
+          fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:16, color:"#fff",
+          boxShadow:`0 6px 20px ${t.accent}40`, display:"block" }}>
+          Ir para Pagamento
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── SCREEN: PAYMENT ───────────────────────────────────────────────────────────
+function PaymentScreen({ cart, orderType, onConfirm, onBack, t }) {
+  const [method, setMethod] = useState(null);
+  const [cardNum, setCardNum] = useState("");
+  const total = sum(cart.map(i=>i.total)) + (orderType==="delivery"?5.99:0);
+
+  const methods = [
+    { id:"pix",    icon:"pix",  label:"PIX",          desc:"Instantâneo, sem taxas" },
+    { id:"credit", icon:"card", label:"Crédito",      desc:"Até 12x sem juros" },
+    { id:"debit",  icon:"card", label:"Débito",       desc:"Débito automático" },
+    { id:"cash",   icon:"cash", label:"Dinheiro",     desc:"Troco na retirada" },
+  ];
+
+  return (
+    <div className="screen" style={{ background:t.bgPage, display:"flex", flexDirection:"column" }}>
+      <div style={{ padding:"20px 24px 12px", display:"flex", alignItems:"center", gap:12, flexShrink:0 }}>
+        <BackBtn onClick={onBack} t={t}/>
+        <div style={{ flex:1 }}>
+          <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:20, color:t.textPrimary }}>Pagamento</div>
+        </div>
+        <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:18, color:t.accent }}>{fmt(total)}</div>
+      </div>
+      <div style={{ flexShrink:0, paddingBottom:10 }}><Steps screen="payment" accent={t.accent}/></div>
+
+      <div style={{ flex:1, overflowY:"auto", padding:"0 24px 110px" }}>
+        <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:13, color:t.textSecondary,
+          marginBottom:14, marginTop:4 }}>Escolha a forma de pagamento</div>
+
+        <div style={{ display:"flex", flexDirection:"column", gap:10, marginBottom:20 }}>
+          {methods.map((m,i)=>(
+            <button key={m.id} onClick={()=>setMethod(m.id)} style={{ all:"unset", cursor:"pointer",
+              display:"flex", alignItems:"center", gap:14, padding:"14px 18px", borderRadius:14,
+              background: method===m.id ? t.accentLight : t.bgCard,
+              border:`1.5px solid ${method===m.id ? t.accent : "#EEEBE6"}`,
+              transition:"all 0.18s", animation:`fadeUp 0.35s ${i*0.06}s cubic-bezier(.22,.68,0,1.2) both` }}>
+              <div style={{ width:42, height:42, borderRadius:11, background:t.bgMuted,
+                display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                <Icon name={m.icon} size={22} color={method===m.id?t.accent:t.textSecondary}/>
+              </div>
+              <div style={{ flex:1 }}>
+                <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:15,
+                  color:t.textPrimary }}>{m.label}</div>
+                <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:12,
+                  color:t.textSecondary }}>{m.desc}</div>
+              </div>
+              <div style={{ width:18, height:18, borderRadius:"50%",
+                border:`2px solid ${method===m.id ? t.accent : "#D5D0C8"}`,
+                background: method===m.id ? t.accent : "transparent",
+                display:"flex", alignItems:"center", justifyContent:"center",
+                transition:"all 0.15s", flexShrink:0 }}>
+                {method===m.id && <div style={{ width:7, height:7, borderRadius:"50%", background:"#fff" }}/>}
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {method==="pix" && (
+          <div className="anim-sc" style={{ background:t.bgCard, borderRadius:18, padding:"24px",
+            border:"1.5px solid #EEEBE6", textAlign:"center" }}>
+            <div style={{ width:148, height:148, borderRadius:12, background:t.bgMuted,
+              margin:"0 auto 14px", display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <svg width="110" height="110" viewBox="0 0 110 110">
+                {[[8,8],[8,32],[8,56],[32,8],[32,56],[56,8],[56,32],[56,56],[80,80],[80,56],[56,80],[80,32]].map(([x,y],i)=>(
+                  <rect key={i} x={x} y={y} width={20} height={20} rx={3}
+                    fill={t.accent} fillOpacity={(i%3===0)?0.8:(i%2===0)?0.4:0.2}/>
+                ))}
+                <text x="55" y="106" fill={t.textSecondary} fontSize="8.5" textAnchor="middle" fontFamily="DM Sans">QR Code PIX</text>
+              </svg>
+            </div>
+            <div style={{ fontFamily:"Syne, sans-serif", fontWeight:700, fontSize:17, color:t.textPrimary }}>Escaneie o QR Code</div>
+            <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:13, color:t.textSecondary, marginTop:5 }}>
+              Abra seu app bancário e leia o código
+            </div>
+          </div>
+        )}
+
+        {(method==="credit"||method==="debit") && (
+          <div className="anim-sc" style={{ background:t.bgCard, borderRadius:18, padding:"20px",
+            border:"1.5px solid #EEEBE6", display:"flex", flexDirection:"column", gap:12 }}>
+            <div>
+              <label style={{ fontFamily:"DM Sans, sans-serif", fontSize:12, color:t.textSecondary,
+                display:"block", marginBottom:6 }}>Número do cartão</label>
+              <input value={cardNum} onChange={e=>setCardNum(e.target.value.replace(/\D/g,"").slice(0,16))}
+                placeholder="•••• •••• •••• ••••"
+                style={{ width:"100%", background:t.bgMuted, border:"1.5px solid #EEEBE6",
+                  borderRadius:10, padding:"11px 14px", color:t.textPrimary,
+                  fontFamily:"DM Sans, sans-serif", fontSize:16, outline:"none", letterSpacing:"0.08em" }}/>
+            </div>
+            <div style={{ display:"flex", gap:10 }}>
+              <div style={{ flex:1 }}>
+                <label style={{ fontFamily:"DM Sans, sans-serif", fontSize:12, color:t.textSecondary, display:"block", marginBottom:6 }}>Validade</label>
+                <input placeholder="MM/AA" style={{ width:"100%", background:t.bgMuted, border:"1.5px solid #EEEBE6",
+                  borderRadius:10, padding:"11px 14px", color:t.textPrimary, fontFamily:"DM Sans, sans-serif", fontSize:15, outline:"none" }}/>
+              </div>
+              <div style={{ flex:1 }}>
+                <label style={{ fontFamily:"DM Sans, sans-serif", fontSize:12, color:t.textSecondary, display:"block", marginBottom:6 }}>CVV</label>
+                <input placeholder="•••" maxLength={4} style={{ width:"100%", background:t.bgMuted, border:"1.5px solid #EEEBE6",
+                  borderRadius:10, padding:"11px 14px", color:t.textPrimary, fontFamily:"DM Sans, sans-serif", fontSize:15, outline:"none" }}/>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div style={{ marginTop:14 }}>
+          <label style={{ fontFamily:"DM Sans, sans-serif", fontSize:12, color:t.textSecondary, display:"block", marginBottom:6 }}>
+            CPF na nota (opcional)
+          </label>
+          <input placeholder="000.000.000-00" style={{ width:"100%", background:t.bgCard,
+            border:"1.5px solid #EEEBE6", borderRadius:10, padding:"11px 14px",
+            color:t.textPrimary, fontFamily:"DM Sans, sans-serif", fontSize:15, outline:"none" }}/>
+        </div>
+      </div>
+
+      <div style={{ position:"absolute", bottom:0, left:0, right:0, padding:"14px 24px 28px",
+        background:`linear-gradient(to top, ${t.bgPage} 65%, transparent)` }}>
+        <button onClick={()=>method&&onConfirm(method)} style={{ all:"unset", cursor:"pointer",
+          width:"100%", padding:"16px", borderRadius:40, textAlign:"center",
+          background: method ? t.accent : "#E8E4DF",
+          fontFamily:"DM Sans, sans-serif", fontWeight:600, fontSize:16,
+          color: method ? "#fff" : t.textSecondary,
+          boxShadow: method ? `0 6px 20px ${t.accent}40` : "none",
+          transition:"all 0.25s", display:"block" }}>
+          {method ? `Confirmar — ${fmt(total)}` : "Selecione a forma de pagamento"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── SCREEN: DONE ──────────────────────────────────────────────────────────────
+function DoneScreen({ orderNumber, payMethod, total, onRestart, t }) {
+  const [prog, setProg] = useState(0);
+  useEffect(()=>{
+    const id = setInterval(()=>setProg(p=>p<100?p+1.8:100),55);
+    return()=>clearInterval(id);
+  },[]);
+
+  const steps = [
+    { label:"Pedido recebido", done:prog>=18 },
+    { label:"Em preparação",   done:prog>=55 },
+    { label:"Pronto em breve", done:prog>=92 },
+  ];
+
+  const payLabels = { pix:"PIX", credit:"Cartão de Crédito", debit:"Cartão de Débito", cash:"Dinheiro" };
+
+  return (
+    <div className="screen" style={{ background:t.bgPage, display:"flex",
+      flexDirection:"column", alignItems:"center", justifyContent:"center",
+      padding:"36px 28px", textAlign:"center" }}>
+
+      {/* Check icon */}
+      <div style={{ width:90, height:90, borderRadius:"50%", background:t.accent,
+        display:"flex", alignItems:"center", justifyContent:"center", marginBottom:24,
+        boxShadow:`0 12px 40px ${t.accent}35`,
+        animation:"checkPop 0.5s 0.1s cubic-bezier(.22,.68,0,1.2) both" }}>
+        <Icon name="check" size={40} color="#fff" strokeWidth={2.5}/>
+      </div>
+
+      <div style={{ fontFamily:"Syne, sans-serif", fontWeight:800, fontSize:30,
+        color:t.textPrimary, letterSpacing:"-0.02em", animation:"fadeUp 0.4s 0.2s ease both" }}>
+        Pedido confirmado!
+      </div>
+      <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:14, color:t.textSecondary,
+        marginTop:8, animation:"fadeUp 0.4s 0.3s ease both" }}>
+        {payLabels[payMethod]} · {fmt(total)}
+      </div>
+
+      {/* Order number */}
+      <div style={{ marginTop:28, padding:"18px 36px", borderRadius:18,
+        background:t.bgCard, border:`1.5px solid ${t.accent}30`,
+        animation:"scaleIn 0.4s 0.35s cubic-bezier(.22,.68,0,1.2) both",
+        boxShadow:"0 1px 4px rgba(0,0,0,0.05)" }}>
+        <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:11, color:t.textSecondary,
+          letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:6 }}>Número do pedido</div>
+        <div style={{ fontFamily:"Syne, sans-serif", fontWeight:800, fontSize:56,
+          color:t.accent, letterSpacing:"0.04em", lineHeight:1 }}>
+          #{String(orderNumber).padStart(3,"0")}
+        </div>
+        <div style={{ fontFamily:"DM Sans, sans-serif", fontSize:12, color:t.textSecondary, marginTop:6 }}>
+          Fique de olho neste número
+        </div>
+      </div>
+
+      {/* Status steps */}
+      <div style={{ width:"100%", marginTop:24, display:"flex", flexDirection:"column", gap:8,
+        animation:"fadeUp 0.4s 0.5s ease both" }}>
+        {steps.map((s,i)=>(
+          <div key={i} style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 14px",
+            borderRadius:12, background: s.done ? t.accentLight : t.bgCard,
+            border:`1px solid ${s.done ? `${t.accent}30` : "#EEEBE6"}`,
+            transition:"all 0.4s" }}>
+            <div style={{ width:22, height:22, borderRadius:"50%", flexShrink:0,
+              background: s.done ? t.accent : t.bgMuted,
+              display:"flex", alignItems:"center", justifyContent:"center",
+              transition:"all 0.4s" }}>
+              {s.done
+                ? <Icon name="check" size={12} color="#fff" strokeWidth={3}/>
+                : <div style={{ width:6, height:6, borderRadius:"50%", background:"#D5D0C8" }}/>
+              }
+            </div>
+            <span style={{ fontFamily:"DM Sans, sans-serif", fontWeight:s.done?600:400, fontSize:14,
+              color:s.done?t.textPrimary:t.textSecondary, transition:"all 0.4s" }}>{s.label}</span>
+            {i===1 && prog>18 && prog<92 && (
+              <div style={{ marginLeft:"auto", width:16, height:16, borderRadius:"50%",
+                border:`2px solid ${t.accent}`, borderTopColor:"transparent",
+                animation:"spin 0.8s linear infinite" }}/>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <button onClick={onRestart} style={{ all:"unset", cursor:"pointer", marginTop:28,
+        display:"flex", alignItems:"center", gap:8,
+        padding:"12px 24px", borderRadius:40, background:t.bgCard,
+        border:"1.5px solid #EEEBE6",
+        color:t.textSecondary, fontFamily:"DM Sans, sans-serif", fontWeight:500, fontSize:14,
+        animation:"fadeUp 0.4s 0.7s ease both" }}>
+        Novo pedido
+      </button>
+    </div>
+  );
+}
+
+// ── ROOT APP ──────────────────────────────────────────────────────────────────
+function App() {
+  const [tw, setTweak] = useTweaks(TWEAK_DEFAULTS);
+  const [screen, setScreen]   = useState("splash");
+  const [orderType, setOType] = useState(null);
+  const [cart, setCart]       = useState([]);
+  const [custItem, setCust]   = useState(null);
+  const [payMethod, setPay]   = useState(null);
+  const [orderNum]            = useState(()=>Math.floor(Math.random()*800)+100);
+  const cidRef                = useRef(0);
+
+  const goAdd  = prod => { setCust(prod); setScreen("customize"); };
+  const onConfirmCustomize = item => {
+    setCart(c=>[...c,{...item,_cid:++cidRef.current}]);
+    setScreen("menu");
+  };
+  const onUpdateQty = (cid, qty) => {
+    if (qty<=0) setCart(c=>c.filter(i=>i._cid!==cid));
+    else setCart(c=>c.map(i=>i._cid===cid?{...i,qty,total:(i.total/i.qty)*qty}:i));
+  };
+  const onConfirmPay = m => { setPay(m); setScreen("done"); };
+  const restart = () => { setCart([]); setOType(null); setPay(null); setScreen("splash"); };
+
+  const grand = sum(cart.map(i=>i.total))+(orderType==="delivery"?5.99:0);
+
+  // Scale to fit viewport
+  const [scale, setScale] = useState(1);
+  useEffect(()=>{
+    const upd=()=>setScale(Math.min(window.innerWidth/430, window.innerHeight/932));
+    upd(); window.addEventListener("resize",upd); return()=>window.removeEventListener("resize",upd);
+  },[]);
+
+  return (
+    <div style={{ width:"100vw", height:"100vh", display:"flex", alignItems:"center",
+      justifyContent:"center", background:"#E8E4DF", overflow:"hidden" }}>
+      <div style={{ transform:`scale(${scale})`, transformOrigin:"center center", width:430, height:932 }}>
+        <div style={{ width:430, height:932, background:tw.bgPage, position:"relative", overflow:"hidden",
+          boxShadow:"0 24px 80px rgba(0,0,0,0.18)" }}>
+
+          {screen==="splash"    && <SplashScreen    onStart={()=>setScreen("order")} t={tw}/>}
+          {screen==="order"     && <OrderTypeScreen onSelect={ot=>{setOType(ot);setScreen("menu");}} t={tw}/>}
+          {screen==="menu"      && <MenuScreen      orderType={orderType} cart={cart} onAdd={goAdd}
+                                     onGoCart={()=>setScreen("cart")} onBack={()=>setScreen("order")} t={tw}/>}
+          {screen==="customize" && custItem && <CustomizeScreen item={custItem} onConfirm={onConfirmCustomize}
+                                     onBack={()=>setScreen("menu")} t={tw}/>}
+          {screen==="cart"      && <CartScreen      cart={cart} orderType={orderType} onUpdateQty={onUpdateQty}
+                                     onCheckout={()=>setScreen("payment")} onBack={()=>setScreen("menu")} t={tw}/>}
+          {screen==="payment"   && <PaymentScreen   cart={cart} orderType={orderType}
+                                     onConfirm={onConfirmPay} onBack={()=>setScreen("cart")} t={tw}/>}
+          {screen==="done"      && <DoneScreen      orderNumber={orderNum} payMethod={payMethod}
+                                     total={grand} onRestart={restart} t={tw}/>}
+        </div>
+      </div>
+
+      <TweaksPanel>
+        <TweakSection label="Marca" />
+        <TweakText    label="Nome da marca"    value={tw.brandName}     onChange={v=>setTweak("brandName",v)}/>
+        <TweakSection label="Cores principais"/>
+        <TweakColor   label="Acento"           value={tw.accent}        onChange={v=>setTweak("accent",v)}/>
+        <TweakColor   label="Acento claro"     value={tw.accentLight}   onChange={v=>setTweak("accentLight",v)}/>
+        <TweakSection label="Fundo"/>
+        <TweakColor   label="Página"           value={tw.bgPage}        onChange={v=>setTweak("bgPage",v)}/>
+        <TweakColor   label="Cartão"           value={tw.bgCard}        onChange={v=>setTweak("bgCard",v)}/>
+        <TweakColor   label="Muted"            value={tw.bgMuted}       onChange={v=>setTweak("bgMuted",v)}/>
+        <TweakSection label="Texto"/>
+        <TweakColor   label="Primário"         value={tw.textPrimary}   onChange={v=>setTweak("textPrimary",v)}/>
+        <TweakColor   label="Secundário"       value={tw.textSecondary} onChange={v=>setTweak("textSecondary",v)}/>
+      </TweaksPanel>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
